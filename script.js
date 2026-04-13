@@ -1,6 +1,7 @@
 /* =========================
    EVENT LISTENER
 ========================= */
+
  
 document.addEventListener("DOMContentLoaded", function () {
   const button = document.getElementById("generateBtn");
@@ -267,54 +268,122 @@ function renderTree(node, indent) {
   }
   return out;
 }
+function drawTree(treeData) {
+  const container = document.getElementById("treeOutput");
+  container.innerHTML = "";
+
+  const width = container.clientWidth || 600;
+  const height = 450;
+
+  const svg = d3.select("#treeOutput")
+    .append("svg")
+    .attr("width", "100%")
+    .attr("height", height);
+
+  const g = svg.append("g");
+
+  // zoom + pan
+  const zoom = d3.zoom()
+    .scaleExtent([0.1, 4])
+    .on("zoom", (event) => {
+      g.attr("transform", event.transform);
+    });
+
+  svg.call(zoom);
+
+  const root = d3.hierarchy(treeData);
+
+  const treeLayout = d3.tree().nodeSize([70, 80]);
+  treeLayout(root);
+
+  // links
+  g.selectAll(".link")
+    .data(root.links())
+    .enter()
+    .append("path")
+    .attr("fill", "none")
+    .attr("stroke", "#475569")
+    .attr("stroke-width", 2)
+    .attr("d", d3.linkVertical()
+      .x(d => d.x)
+      .y(d => d.y)
+    );
+
+  // nodes
+  const node = g.selectAll(".node")
+    .data(root.descendants())
+    .enter()
+    .append("g")
+    .attr("transform", d => `translate(${d.x},${d.y})`);
+
+  node.append("circle")
+    .attr("r", 18)
+    .attr("fill", "#0f172a")
+    .attr("stroke", "#a855f7")
+    .attr("stroke-width", 2);
+
+  node.append("text")
+    .attr("text-anchor", "middle")
+    .attr("dy", 5)
+    .attr("fill", "#f8fafc")
+    .text(d => d.data.name === "ε" ? "ε" : d.data.name);
+}
+function convertToD3Format(node) {
+  if (!node) return null;
+
+  return {
+    name: node.symbol,
+    children: (node.children || []).map(convertToD3Format)
+  };
+}
  
 /* =========================
    MAIN FUNCTION
 ========================= */
- 
 function generate() {
-  const grammarInput = document.getElementById("grammar").value;
-  const inputString = document.getElementById("inputString").value.trim();
- 
-  // Only block if grammar is missing; empty string target is valid (epsilon)
-  if (!grammarInput.trim()) {
-    alert("Please enter a grammar.");
-    return;
-  }
- 
-  if (inputString === "" && !confirm("Target string is empty. Deriving epsilon (ε). Continue?")) {
-    return;
-  }
- 
-  const grammar = parseGrammar(grammarInput);
-  console.log("Parsed Grammar:", grammar);
- 
-  const startSymbol = Object.keys(grammar)[0];
-  if (!startSymbol) {
-    alert("Could not parse grammar. Check your format (e.g.  S -> AB).");
-    return;
-  }
- 
-  // --- Leftmost Derivation ---
-  const leftSteps = leftmostDerivation(grammar, startSymbol, inputString);
-  document.getElementById("leftmostOutput").innerHTML =
-    leftSteps[0] === "No derivation found"
-      ? "<span style='color:#f87171'>No derivation found for this string.</span>"
-      : leftSteps
-          .map(s => s === "" ? "ε" : s)
-          .join(" &rarr;<br>");
- 
-  // --- Rightmost Derivation ---
-  const rightSteps = rightmostDerivation(grammar, startSymbol, inputString);
-  document.getElementById("rightmostOutput").innerHTML =
-    rightSteps[0] === "No derivation found"
-      ? "<span style='color:#f87171'>No derivation found for this string.</span>"
-      : rightSteps
-          .map(s => s === "" ? "ε" : s)
-          .join(" &rarr;<br>");
- 
-  // --- Parse Tree ---
-  const tree = buildParseTree(grammar, startSymbol, inputString);
-  document.getElementById("treeOutput").textContent =
-    tree ? renderTree(tree, "") : "No parse tree could be constructed.";
+const grammarInput = document.getElementById("grammar").value;
+const inputString = document.getElementById("inputString").value.trim();
+
+if (!grammarInput.trim()) {
+alert("Please enter a grammar.");
+return;
+}
+
+if (inputString === "" && !confirm("Target string is empty. Deriving epsilon (ε). Continue?")) {
+return;
+}
+
+const grammar = parseGrammar(grammarInput);
+console.log("Parsed Grammar:", grammar);
+
+const startSymbol = Object.keys(grammar)[0];
+if (!startSymbol) {
+alert("Could not parse grammar.");
+return;
+}
+
+// Leftmost
+const leftSteps = leftmostDerivation(grammar, startSymbol, inputString);
+document.getElementById("leftmostOutput").innerHTML =
+leftSteps[0] === "No derivation found"
+? "<span style='color:#f87171'>No derivation found</span>"
+: leftSteps.map(s => s === "" ? "ε" : s).join(" → <br>");
+
+// Rightmost
+const rightSteps = rightmostDerivation(grammar, startSymbol, inputString);
+document.getElementById("rightmostOutput").innerHTML =
+rightSteps[0] === "No derivation found"
+? "<span style='color:#f87171'>No derivation found</span>"
+: rightSteps.map(s => s === "" ? "ε" : s).join(" → <br>");
+
+// Parse Tree (D3)
+const tree = buildParseTree(grammar, startSymbol, inputString);
+
+if (tree) {
+const d3Data = convertToD3Format(tree);
+drawTree(d3Data);
+} else {
+document.getElementById("treeOutput").innerHTML =
+"<span style='color:#f87171'>No parse tree could be constructed.</span>";
+}
 }
